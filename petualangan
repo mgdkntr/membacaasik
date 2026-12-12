@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Wahana Edukasi – Petualangan 32 Hari Lancar Membaca</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+<style>
+body{font-family:'Inter',sans-serif;background:linear-gradient(135deg,#fffbeb 0%,#fef3c7 45%,#e0f2fe 100%);color:#1e293b;overflow-x:hidden}
+h1,h2,h3,.font-display{font-family:'Fredoka','Inter',sans-serif}
+@keyframes floatSlow{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+.animate-float{animation:floatSlow 2.6s ease-in-out infinite}
+@media print{.no-print{display:none!important}body{background:#fff!important}}
+</style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+<header class="no-print sticky top-0 z-30 bg-white/95 backdrop-blur border-b-4 border-amber-300 shadow-sm">
+  <div class="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+    <div class="flex items-center gap-3">
+      <div class="w-12 h-12 rounded-2xl bg-amber-300 border-2 border-amber-500 flex items-center justify-center shadow animate-float shrink-0">
+        <svg viewBox="0 0 64 64" class="w-10 h-10" aria-hidden="true">
+          <circle cx="32" cy="32" r="27" fill="#f59e0b"/><circle cx="32" cy="34" r="19" fill="#fde68a"/>
+          <circle cx="25" cy="30" r="3.5" fill="#1e293b"/><circle cx="39" cy="30" r="3.5" fill="#1e293b"/>
+          <circle cx="26" cy="29" r="1.2" fill="#fff"/><circle cx="40" cy="29" r="1.2" fill="#fff"/>
+          <polygon points="32,34 28,39 36,39" fill="#ea580c"/>
+          <path d="M25 42 Q32 48 39 42" fill="none" stroke="#1e293b" stroke-width="2.5" stroke-linecap="round"/>
+        </svg>
+      </div>
+      <div>
+        <div class="font-display text-lg sm:text-xl font-bold text-amber-950 leading-tight">WAHANA EDUKASI</div>
+        <div class="text-xs font-bold text-amber-700">Belajar Membaca Jadi Petualangan Menyenangkan!</div>
+      </div>
+    </div>
+    <div class="flex items-center gap-2 sm:gap-3">
+      <span id="cloud-sync-badge" onclick="syncFromSheet(true)" class="cursor-pointer px-3 py-2 rounded-xl bg-emerald-100 hover:bg-emerald-200 text-emerald-900 font-bold text-xs border-2 border-emerald-300 transition" title="Klik untuk memuat ulang dari Google Sheets">☁️ Terhubung Sheet</span>
+      <button type="button" onclick="repeatLastVoice()" class="px-3 py-2 rounded-xl bg-sky-100 hover:bg-sky-200 text-sky-900 font-bold text-xs sm:text-sm border-2 border-sky-300 transition active:scale-95">🔁 Ulangi Suara</button>
+      <button id="btn-toggle-mute" type="button" onclick="toggleMute()" class="px-3 py-2 rounded-xl bg-amber-400 hover:bg-amber-500 text-slate-900 font-extrabold text-xs sm:text-sm border-2 border-amber-600 transition active:scale-95">🔊 Suara Aktif</button>
+      <div class="hidden sm:flex items-center gap-1.5 bg-slate-100 px-2.5 py-1.5 rounded-xl border border-slate-200">
+        <span class="text-xs font-bold text-slate-600">Vol</span>
+        <input type="range" min="0.2" max="1" step="0.1" value="1" onchange="updateVolume(this.value)" class="w-16 accent-amber-500 cursor-pointer"/>
+      </div>
+      <button id="btn-logout" type="button" onclick="logoutUser()" class="hidden px-3 py-2 rounded-xl bg-rose-100 hover:bg-rose-200 text-rose-800 font-bold text-xs sm:text-sm border-2 border-rose-300 transition active:scale-95">Keluar</button>
+    </div>
+  </div>
+</header>
+
+<div id="toast-banner" class="no-print hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-50 max-w-md w-[92%] bg-slate-900 text-white px-5 py-3.5 rounded-2xl shadow-2xl border-2 border-amber-400 text-sm font-bold text-center"></div>
+<main id="app-root" class="flex-1 max-w-6xl w-full mx-auto px-4 py-6"></main>
+
+<script>
+// ===== A. KONFIGURASI & DATA =====
+const DB_KEY = 'wahana_edukasi_html_32_v1';
+const SHEET_API_URL = 'https://script.google.com/macros/s/AKfycbxHbdAD7VUdreu8SbvoLp56jqkiqPdnXArM395XbqyHQZgmGXZRQho__UCpvFfZYd9mnQ/exec';
+const ADMIN_CODE = 'ADMIN';
+
+const ZONES = [['Zona Vokal','🌴',4],['Zona Konsonan','⛰️',10],['Zona Suku Kata','🏝️',8],['Zona Kata','🏰',6],['Zona Kalimat','🚀',4]];
+const ITEMS = ("A,I|U,E|O,A,I|U,E,O|B,M|P,T|K,S|D,L|N,R|G,H|J,W|Y,C|F,V|Q,X|Z,B,D|" +
+  "BA,BI,BU|BE,BO,MA|MI,MU,ME|MO,PA,PI|PU,TA,TI|TU,KA,KI|KU,SA,SI|SU,LA,LI|" +
+  "BOLA,BUKU|IBU,AYAH|MATA,KAKI|SAPI,KUDA|BATU,PITA|KUCING,AYAM|" +
+  "INI BUDI,IBU BACA BUKU|ADIK MAIN BOLA|KUDA LARI CEPAT|AKU SUKA MEMBACA").split('|').map(s => s.split(','));
+
+function zoneOf(m) { let n = m; for (const z of ZONES) { if (n <= z[2]) return z; n -= z[2]; } return ZONES[4]; }
+function makeDefaultLetters() { return {}; }
+
+const DEFAULT_DB = {
+  teachers: [
+    { id: 't1', name: 'Kak Sari, S.Pd.', username: 'kaksari', specialty: 'PAUD & Fonik Dasar', phone: '0812-3456-7890' },
+    { id: 't2', name: 'Kak Budi, S.Pd.', username: 'kakbudi', specialty: 'SD Kelas Awal', phone: '0813-9876-5432' }
+  ],
+  students: [{
+    id: 's1', name: 'Alya Putri', code: 'ALYA01', age: 6, teacherId: 't1', avatar: '🐰',
+    currentMeeting: 2, unlockedMeetings: [1,2,3,4], completedMeetings: [1], sessionsCount: 1, stars: 25,
+    badges: ['Petualang Vokal'], confusedLetters: ['b','d'],
+    notes: 'Mulai lancar mengenal vokal A, I, U dan berlatih vokal E, O.',
+    letters: { A:'lancar', I:'lancar', U:'lancar', E:'belajar', O:'belajar', B:'belajar', D:'belajar' }
+  }],
+  evaluations: []
+};
+
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const card = 'bg-white rounded-3xl border-4 border-amber-300 p-5 shadow-md';
+const inp = 'p-2.5 rounded-xl border-2 border-slate-200 font-bold text-sm w-full';
+
+function loadDB() {
+  try {
+    const raw = localStorage.getItem(DB_KEY);
+    if (!raw) { localStorage.setItem(DB_KEY, JSON.stringify(DEFAULT_DB)); return structuredClone(DEFAULT_DB); }
+    const p = JSON.parse(raw);
+    return {
+      teachers: Array.isArray(p.teachers) ? p.teachers : structuredClone(DEFAULT_DB.teachers),
+      students: Array.isArray(p.students) ? p.students : structuredClone(DEFAULT_DB.students),
+      evaluations: Array.isArray(p.evaluations) ? p.evaluations : []
+    };
+  } catch (e) { return structuredClone(DEFAULT_DB); }
+}
+
+// ===== B. SINKRONISASI GOOGLE SHEETS =====
+function setCloudStatus(text, busy = false) {
+  const b = document.getElementById('cloud-sync-badge'); if (!b) return;
+  b.textContent = text;
+  b.className = busy
+    ? 'cursor-pointer px-3 py-2 rounded-xl bg-amber-100 text-amber-900 font-bold text-xs border-2 border-amber-300 animate-pulse'
+    : 'cursor-pointer px-3 py-2 rounded-xl bg-emerald-100 hover:bg-emerald-200 text-emerald-900 font-bold text-xs border-2 border-emerald-300 transition';
+}
+async function postToSheet(body) {
+  const res = await fetch(SHEET_API_URL, { method: 'POST', redirect: 'follow', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body) });
+  const json = await res.json();
+  if (json.status !== 'ok') throw new Error(json.message || 'Server menolak permintaan');
+  return json;
+}
+async function backupToSheet(data, notify = false) {
+  try {
+    setCloudStatus('☁️ Menyimpan...', true);
+    await postToSheet({ action: 'syncAll', data: { teachers: data.teachers, students: data.students, evaluations: data.evaluations } });
+    setCloudStatus('☁️ Terbackup ke Sheet');
+    if (notify) showToast('Backup ke Google Sheets berhasil!');
+  } catch (e) {
+    console.error(e); setCloudStatus('☁️ Mode Lokal (gagal backup)');
+    if (notify) showToast('Backup gagal. Data tetap aman di perangkat ini.');
+  }
+}
+async function syncFromSheet(notify = false) {
+  try {
+    setCloudStatus('☁️ Sinkronisasi...', true);
+    const res = await fetch(`${SHEET_API_URL}?action=getAllData&t=${Date.now()}`, { redirect: 'follow' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const json = await res.json();
+    if (json.status !== 'ok' || !json.data) throw new Error(json.message || 'Respons tidak valid');
+    const r = json.data, before = JSON.stringify(db);
+    if (Array.isArray(r.students) && r.students.length) db.students = r.students;
+    if (Array.isArray(r.teachers) && r.teachers.length) db.teachers = r.teachers;
+    if (Array.isArray(r.evaluations)) db.evaluations = r.evaluations;
+    if (before !== JSON.stringify(db)) {
+      saveDB(db, true);
+      if (!lesson) renderApp();
+      if (notify) showToast('Data berhasil dipulihkan dari Google Sheets!');
+    } else if (notify) showToast('Data sudah sama dengan Google Sheets.');
+    if (!r.students || !r.students.length) backupToSheet(db);
+    setCloudStatus('☁️ Terhubung Sheet');
+  } catch (e) {
+    console.error(e); setCloudStatus('☁️ Mode Lokal');
+    if (notify) showToast('Tidak bisa terhubung ke Google Sheets. Backup lokal tetap aktif.');
+  }
+}
+function saveDB(data, skipCloud = false) {
+  try { localStorage.setItem(DB_KEY, JSON.stringify(data)); } catch (e) { showToast('Penyimpanan browser penuh atau dibatasi.'); }
+  if (!skipCloud) { clearTimeout(window.__cloudTimer); window.__cloudTimer = setTimeout(() => backupToSheet(data), 600); }
+}
+
+let db = loadDB();
+let session = null;   // { role: 'admin'|'teacher'|'student', id }
+let lesson = null;    // { m, i }
+try { session = JSON.parse(sessionStorage.getItem('wahana_session') || 'null'); } catch (e) {}
+
+// ===== C. SUARA, BUNYI & NOTIFIKASI =====
+let muted = false, vol = 1, lastVoice = '';
+function speak(text) {
+  lastVoice = text;
+  if (muted || !('speechSynthesis' in window)) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = 'id-ID'; u.rate = 0.8; u.pitch = 1.1; u.volume = vol;
+  speechSynthesis.speak(u);
+}
+function repeatLastVoice() { if (lastVoice) speak(lastVoice); else showToast('Belum ada suara untuk diulang.'); }
+function toggleMute() {
+  muted = !muted; if (muted && 'speechSynthesis' in window) speechSynthesis.cancel();
+  const b = document.getElementById('btn-toggle-mute');
+  b.textContent = muted ? '🔇 Suara Mati' : '🔊 Suara Aktif';
+}
+function updateVolume(v) { vol = parseFloat(v) || 1; }
+function playBeep(type) {
+  if (muted) return;
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext, ctx = new AC();
+    (type === 'success' ? [523, 659, 784] : [330]).forEach((f, i) => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.frequency.value = f; g.gain.value = 0.08 * vol; o.connect(g); g.connect(ctx.destination);
+      o.start(ctx.currentTime + i * 0.12); o.stop(ctx.currentTime + i * 0.12 + 0.15);
+    });
+  } catch (e) {}
+}
+function showToast(msg) {
+  const t = document.getElementById('toast-banner');
+  t.textContent = msg; t.classList.remove('hidden');
+  clearTimeout(window.__toastTimer); window.__toastTimer = setTimeout(() => t.classList.add('hidden'), 3200);
+}
+
+// ===== D. LOGIN =====
+function renderLogin() {
+  return `<div class="max-w-md mx-auto ${card} text-center space-y-4 mt-8">
+    <div class="text-6xl animate-float">🦁</div>
+    <h1 class="font-display text-2xl font-bold text-slate-900">Ayo Mulai Petualangan!</h1>
+    <p class="text-sm font-bold text-slate-500">Anak: masukkan kode (cth: ALYA01). Guru: masukkan username.</p>
+    <form onsubmit="handleLogin(event)" class="space-y-3">
+      <input id="login-code" type="text" required autocomplete="off" placeholder="Kode atau username" class="${inp} text-center text-lg uppercase" />
+      <button type="submit" class="w-full py-3 rounded-2xl bg-amber-400 hover:bg-amber-500 border-2 border-amber-600 font-display font-bold text-lg">Masuk 🚀</button>
+    </form></div>`;
+}
+function handleLogin(e) {
+  e.preventDefault();
+  const v = document.getElementById('login-code').value.trim();
+  if (v.toUpperCase() === ADMIN_CODE) session = { role: 'admin', id: 'admin' };
+  else {
+    const t = db.teachers.find(x => String(x.username).toLowerCase() === v.toLowerCase());
+    const s = db.students.find(x => String(x.code).toUpperCase() === v.toUpperCase());
+    if (t) session = { role: 'teacher', id: t.id };
+    else if (s) session = { role: 'student', id: s.id };
+    else { playBeep('error'); showToast('Kode atau username tidak ditemukan. Coba lagi ya!'); return; }
+  }
+  try { sessionStorage.setItem('wahana_session', JSON.stringify(session)); } catch (e) {}
+  playBeep('success');
+  if (session.role === 'student') speak('Halo ' + db.students.find(x => x.id === session.id).name + '! Ayo belajar membaca!');
+  renderApp();
+}
+function logoutUser() {
+  session = null; lesson = null; try { sessionStorage.removeItem('wahana_session'); } catch (e) {}
+  if ('speechSynthesis' in window) speechSynthesis.cancel();
+  renderApp();
+}
+
+// ===== E. TAMPILAN ANAK =====
+const cur = () => db.students.find(s => s.id === session?.id);
+
+function renderStudent() {
+  const s = cur(); if (!s) { logoutUser(); return ''; }
+  const done = s.completedMeetings || [], un = s.unlockedMeetings || [1];
+  let n = 0;
+  const zones = ZONES.map(z => {
+    let b = '';
+    for (let k = 0; k < z[2]; k++) {
+      n++; const m = n, isD = done.includes(m), isU = un.includes(m);
+      b += `<button type="button" ${isU ? '' : 'disabled'} onclick="startLesson(${m})" class="h-14 rounded-2xl font-display font-bold text-lg border-2 transition active:scale-95 ${isD ? 'bg-emerald-200 border-emerald-500 text-emerald-900' : isU ? 'bg-amber-300 border-amber-500 text-slate-900 hover:bg-amber-400' : 'bg-slate-100 border-slate-200 text-slate-400'}">${isU ? m + (isD ? ' ✓' : '') : '🔒'}</button>`;
+    }
+    return `<div class="${card}"><h2 class="font-display text-lg font-bold">${z[1]} ${z[0]}</h2><div class="grid grid-cols-5 sm:grid-cols-10 gap-2 mt-3">${b}</div></div>`;
+  }).join('');
+  return `<div class="space-y-5">
+    <div class="${card} flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3"><span class="text-5xl">${esc(s.avatar)}</span>
+        <div><h1 class="font-display text-2xl font-bold">Halo, ${esc(s.name)}!</h1>
+        <div class="text-xs font-bold text-slate-500">${done.length} dari 32 hari selesai</div></div></div>
+      <div class="text-right"><div class="font-display text-3xl font-bold text-amber-600">⭐ ${s.stars || 0}</div>
+        <div class="text-xs font-bold text-slate-600">${(s.badges || []).map(esc).join(' • ')}</div></div>
+    </div>
+    <button type="button" onclick="startLesson(${Math.min(s.currentMeeting || 1, 32)})" class="w-full py-4 rounded-3xl bg-emerald-500 hover:bg-emerald-600 text-white font-display font-bold text-xl shadow border-4 border-emerald-700">▶️ Lanjut Hari ${Math.min(s.currentMeeting || 1, 32)}</button>
+    ${zones}</div>`;
+}
+function startLesson(m) {
+  const s = cur(); if (!s || !(s.unlockedMeetings || []).includes(m)) return;
+  lesson = { m, i: 0 }; renderApp(); speak(ITEMS[m - 1][0]);
+}
+function renderLesson() {
+  const items = ITEMS[lesson.m - 1], w = items[lesson.i], z = zoneOf(lesson.m);
+  const size = w.length > 12 ? 'text-4xl' : w.length > 4 ? 'text-6xl' : 'text-8xl';
+  return `<div class="max-w-xl mx-auto ${card} text-center space-y-5">
+    <div class="text-sm font-extrabold text-amber-700">${z[1]} ${z[0]} • Hari ${lesson.m} • ${lesson.i + 1}/${items.length}</div>
+    <div class="font-display font-bold ${size} text-amber-600 py-8 bg-amber-50 rounded-3xl border-4 border-dashed border-amber-300 break-words">${esc(w)}</div>
+    <button type="button" onclick="speak(${JSON.stringify(w).replace(/"/g, '&quot;')})" class="w-full py-3 rounded-2xl bg-sky-400 hover:bg-sky-500 border-2 border-sky-600 font-display font-bold text-lg">🔊 Dengarkan</button>
+    <button type="button" onclick="nextItem()" class="w-full py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-600 text-white border-2 border-emerald-700 font-display font-bold text-lg">✅ Aku Bisa Membaca!</button>
+    <button type="button" onclick="lesson=null;renderApp()" class="text-xs font-bold text-slate-500 underline">← Kembali ke peta</button></div>`;
+}
+function nextItem() {
+  lesson.i++;
+  if (lesson.i < ITEMS[lesson.m - 1].length) { playBeep('success'); renderApp(); speak(ITEMS[lesson.m - 1][lesson.i]); return; }
+  const s = cur(), m = lesson.m;
+  s.completedMeetings = [...new Set([...(s.completedMeetings || []), m])];
+  if (m < 32) s.unlockedMeetings = [...new Set([...(s.unlockedMeetings || [1]), m + 1])];
+  s.currentMeeting = Math.min(m + 1, 32);
+  s.sessionsCount = (s.sessionsCount || 0) + 1; s.stars = (s.stars || 0) + 5;
+  s.letters = s.letters || {};
+  ITEMS[m - 1].forEach(x => { if (x.length === 1) s.letters[x] = 'lancar'; });
+  s.badges = s.badges || [];
+  let start = 0; const z = zoneOf(m);
+  for (const zz of ZONES) { if (zz === z) break; start += zz[2]; }
+  const zoneDone = Array.from({ length: z[2] }, (_, k) => start + k + 1).every(x => s.completedMeetings.includes(x));
+  const badge = 'Petualang ' + z[0].replace('Zona ', '');
+  if (zoneDone && !s.badges.includes(badge)) { s.badges.push(badge); showToast('🏅 Lencana baru: ' + badge + '!'); }
+  saveDB(db); playBeep('success'); speak('Hebat! Kamu berhasil! Kamu dapat bintang!');
+  lesson = null; renderApp();
+}
+
+// ===== F. TAMPILAN GURU =====
+function renderTeacher() {
+  const t = db.teachers.find(x => x.id === session.id); if (!t) { logoutUser(); return ''; }
+  const mine = db.students.filter(s => s.teacherId === t.id);
+  const opts = n => Array.from({ length: 32 }, (_, k) => `<option value="${k + 1}" ${k + 1 === n ? 'selected' : ''}>Hari ${k + 1}</option>`).join('');
+  return `<div class="space-y-5">
+    <div class="${card}"><span class="text-xs font-extrabold uppercase text-amber-700">Guru</span>
+      <h1 class="font-display text-2xl font-bold">${esc(t.name)}</h1><div class="text-xs font-bold text-slate-500">${esc(t.specialty)}</div></div>
+    ${mine.length ? mine.map(s => {
+      const evs = db.evaluations.filter(e => e.studentId === s.id).slice(-3).reverse();
+      return `<div class="${card} space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="font-display text-xl font-bold">${esc(s.avatar)} ${esc(s.name)} <span class="font-mono text-xs bg-amber-100 px-2 py-0.5 rounded">${esc(s.code)}</span></div>
+          <div class="text-xs font-bold text-slate-600">${(s.completedMeetings || []).length}/32 hari • ⭐ ${s.stars || 0} • ${s.sessionsCount || 0} sesi</div></div>
+        <div class="text-xs font-bold text-slate-500">Catatan: ${esc(s.notes)}</div>
+        <div class="grid grid-cols-1 sm:grid-cols-4 gap-2">
+          <select id="ev-m-${esc(s.id)}" class="${inp}">${opts(s.currentMeeting || 1)}</select>
+          <select id="ev-s-${esc(s.id)}" class="${inp}"><option>Lancar</option><option>Perlu Latihan</option><option>Belum Bisa</option></select>
+          <input id="ev-k-${esc(s.id)}" placeholder="Yang sudah dikuasai" class="${inp} sm:col-span-2" /></div>
+        <textarea id="ev-r-${esc(s.id)}" rows="2" placeholder="Rekomendasi untuk orang tua / pertemuan berikutnya" class="${inp}"></textarea>
+        <button type="button" onclick="saveEvaluation('${esc(s.id)}')" class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-black text-sm shadow">💾 Simpan Evaluasi</button>
+        ${evs.length ? `<div class="text-xs font-bold text-slate-600 border-t pt-2 space-y-1">${evs.map(e => `<div>📅 ${esc(e.date)} • Hari ${esc(e.meeting)} • <b>${esc(e.status)}</b> — ${esc(e.recommendation)}</div>`).join('')}</div>` : ''}
+      </div>`;
+    }).join('') : `<div class="${card} text-center font-bold text-slate-500">Belum ada anak yang diampu.</div>`}</div>`;
+}
+function saveEvaluation(sid) {
+  const s = db.students.find(x => x.id === sid); if (!s) return;
+  const g = k => (document.getElementById(`ev-${k}-${sid}`)?.value || '').trim();
+  const meeting = parseInt(g('m'), 10) || 1, status = g('s');
+  db.evaluations.push({ id: 'e-' + Date.now(), studentId: sid, teacherId: session.id, date: new Date().toISOString().slice(0, 10), meeting, status, mastered: g('k'), recommendation: g('r') });
+  if (status === 'Lancar') {
+    s.completedMeetings = [...new Set([...(s.completedMeetings || []), meeting])];
+    if (meeting < 32) s.unlockedMeetings = [...new Set([...(s.unlockedMeetings || [1]), meeting + 1])];
+    s.currentMeeting = Math.max(s.currentMeeting || 1, Math.min(meeting + 1, 32));
+  }
+  saveDB(db); playBeep('success'); showToast('Evaluasi ' + s.name + ' tersimpan!'); renderApp();
+}
+
+// ===== G. TAMPILAN ADMIN =====
+function renderAdminDashboard() {
+  const totalSessions = db.students.reduce((a, s) => a + (s.sessionsCount || 0), 0);
+  const stat = (l, v, c) => `<div class="bg-white p-4 rounded-2xl border-2 border-${c}-300"><div class="text-xs font-bold text-slate-500">${l}</div><div class="font-display text-3xl font-bold text-${c}-600">${v}</div></div>`;
+  return `<div class="space-y-6">
+    <div class="${card} flex flex-wrap items-center justify-between gap-3">
+      <div><span class="text-xs font-extrabold uppercase text-amber-700">Administrator Sistem</span>
+        <h1 class="font-display text-2xl font-bold">Dashboard Admin Wahana Edukasi</h1></div>
+      <div class="flex flex-wrap gap-2">
+        <button type="button" onclick="syncFromSheet(true)" class="px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-bold text-xs shadow">⬇️ Pulihkan dari Google Sheets</button>
+        <button type="button" onclick="backupToSheet(db, true)" class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-xs shadow">⬆️ Backup Sekarang ke Sheet</button>
+      </div></div>
+    <div class="grid grid-cols-2 sm:grid-cols-3 gap-4">${stat('Total Anak Aktif', db.students.length, 'amber')}${stat('Total Guru Les', db.teachers.length, 'sky')}${stat('Total Sesi Berjalan', totalSessions, 'emerald')}</div>
+    <div class="bg-white rounded-3xl border-2 border-slate-200 p-5 space-y-4">
+      <h2 class="font-display text-lg font-bold">+ Tambah Anak Baru</h2>
+      <form onsubmit="handleAdminAddStudent(event)" class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+        <input id="adm-st-name" type="text" required placeholder="Nama Anak" class="${inp}" />
+        <input id="adm-st-code" type="text" required placeholder="Kode (cth: DINA03)" class="${inp} font-mono uppercase" />
+        <input id="adm-st-age" type="number" min="3" max="12" value="6" class="${inp}" />
+        <button type="submit" class="py-2.5 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-black shadow">Simpan Anak</button></form>
+      <div class="divide-y divide-slate-100 pt-2">${db.students.map(s => `
+        <div class="py-3 flex items-center justify-between gap-2 text-sm"><div>
+          <span class="font-black">${esc(s.avatar)} ${esc(s.name)}</span>
+          <span class="ml-2 font-mono text-xs bg-amber-100 px-2 py-0.5 rounded font-bold">${esc(s.code)}</span>
+          <span class="ml-2 text-xs text-slate-500 font-bold">(${(s.completedMeetings || []).length}/32 tahap)</span></div>
+          <button type="button" onclick="handleAdminDeleteStudent('${esc(s.id)}')" class="px-3 py-1 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-800 font-bold text-xs">Hapus</button></div>`).join('')}</div>
+    </div>
+    <div class="bg-white rounded-3xl border-2 border-slate-200 p-5 space-y-4">
+      <h2 class="font-display text-lg font-bold">+ Tambah Akun Guru</h2>
+      <form onsubmit="handleAdminAddTeacher(event)" class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+        <input id="adm-t-name" type="text" required placeholder="Nama Guru" class="${inp}" />
+        <input id="adm-t-user" type="text" required placeholder="Username" class="${inp} lowercase" />
+        <input id="adm-t-spec" type="text" placeholder="Spesialisasi" class="${inp}" />
+        <button type="submit" class="py-2.5 px-4 rounded-xl bg-sky-500 hover:bg-sky-600 text-white font-black shadow">Simpan Guru</button></form>
+      <div class="text-xs font-bold text-slate-600">${db.teachers.map(t => `👩‍🏫 ${esc(t.name)} (@${esc(t.username)})`).join(' • ')}</div>
+    </div></div>`;
+}
+function handleAdminAddStudent(e) {
+  e.preventDefault();
+  const name = document.getElementById('adm-st-name').value.trim();
+  const code = document.getElementById('adm-st-code').value.trim().toUpperCase();
+  let age = parseInt(document.getElementById('adm-st-age').value, 10); if (!Number.isFinite(age)) age = 6;
+  if (!name || !code) return;
+  if (code === ADMIN_CODE || db.students.some(s => String(s.code).toUpperCase() === code)) { showToast(`Kode ${code} sudah dipakai. Gunakan kode berbeda.`); return; }
+  db.students.push({ id: 's-' + Date.now(), name, code, age, teacherId: db.teachers[0]?.id || 't1', avatar: '🐼', currentMeeting: 1, unlockedMeetings: [1], completedMeetings: [], sessionsCount: 0, stars: 10, badges: ['Petualang Baru'], confusedLetters: [], notes: 'Baru terdaftar di Wahana Edukasi.', letters: makeDefaultLetters() });
+  saveDB(db); playBeep('success'); showToast(`Anak ${name} (${code}) berhasil ditambahkan!`); renderApp();
+}
+async function handleAdminDeleteStudent(id) {
+  const st = db.students.find(s => s.id === id); if (!st) return;
+  if (!confirm(`Hapus data ${st.name} (${st.code}) beserta riwayat evaluasinya? Tindakan ini tidak bisa dibatalkan.`)) return;
+  db.students = db.students.filter(s => s.id !== id);
+  db.evaluations = db.evaluations.filter(ev => ev.studentId !== id);
+  saveDB(db, true); renderApp();
+  try { await postToSheet({ action: 'deleteStudent', studentId: id }); showToast('Data anak dihapus.'); }
+  catch (e) { showToast('Dihapus di perangkat ini, tetapi gagal di Google Sheets. Coba lagi saat online.'); }
+}
+async function handleAdminAddTeacher(e) {
+  e.preventDefault();
+  const name = document.getElementById('adm-t-name').value.trim();
+  const username = document.getElementById('adm-t-user').value.trim().toLowerCase();
+  const specialty = document.getElementById('adm-t-spec').value.trim();
+  if (!name || !username) return;
+  if (db.teachers.some(t => String(t.username).toLowerCase() === username)) { showToast('Username sudah dipakai.'); return; }
+  const teacher = { id: 't-' + Date.now(), name, username, specialty, phone: '' };
+  db.teachers.push(teacher); saveDB(db, true); renderApp();
+  try { await postToSheet({ action: 'addTeacher', teacher }); showToast('Akun guru ditambahkan!'); }
+  catch (e) { showToast('Tersimpan lokal; gagal dikirim ke Google Sheets.'); }
+}
+
+// ===== H. RENDER UTAMA =====
+function renderApp() {
+  const root = document.getElementById('app-root');
+  document.getElementById('btn-logout').classList.toggle('hidden', !session);
+  if (!session) root.innerHTML = renderLogin();
+  else if (session.role === 'admin') root.innerHTML = renderAdminDashboard();
+  else if (session.role === 'teacher') root.innerHTML = renderTeacher();
+  else root.innerHTML = lesson ? renderLesson() : renderStudent();
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  if ('speechSynthesis' in window) speechSynthesis.getVoices();
+  renderApp();
+  syncFromSheet(false);
+});
+</script>
+</body>
+</html>
